@@ -3,6 +3,7 @@
   <ItemGroup>
     <ProjectReference Include="..\Risk.Core\Risk.Core.csproj" />
     <Content Include="../../artifacts/model.json.gz" Link="model.json.gz" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../artifacts/svm_v*.json.gz" Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../../data/README.md" Link="dictionary.md" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 

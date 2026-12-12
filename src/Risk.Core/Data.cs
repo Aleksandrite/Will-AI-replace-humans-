@@ -96,7 +96,7 @@ public static class Data
             .ToDictionary(s => int.Parse(s[0]), s => s[1].Trim('"').Replace("\"\"", "\""));
     }
 
-    public static void WriteSubmission(Row[] test, Model model, string output = "submission.csv",
+    public static void WriteSubmission(Row[] test, IClassifier model, string output = "submission.csv",
         string sample = "data/sample_submission.csv")
     {
         const string header = "id,job_at_risk";

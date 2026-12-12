@@ -4,7 +4,25 @@ using System.Text.Json;
 var builder = WebApplication.CreateBuilder(args);
 builder.WebHost.ConfigureKestrel(o => o.Limits.MaxRequestBodySize = 32 * 1024);
 var app = builder.Build();
-var model = Model.Load(Path.Combine(AppContext.BaseDirectory, "model.json.gz"));
+var version = app.Configuration["model"] ?? "v1";
+IClassifier model = version switch
+{
+    "v1" => Model.Load(Path.Combine(AppContext.BaseDirectory, "model.json.gz")),
+    "v2" or "v3" => LoadSvm(version),
+    _ => throw new ArgumentException("Для --model укажите v1, v2 или v3.")
+};
+
+static Svm LoadSvm(string version)
+{
+    var path = Path.Combine(AppContext.BaseDirectory, $"svm_{version}.json.gz");
+    if (!File.Exists(path))
+        throw new FileNotFoundException("Запустите dotnet run -c Release --project experiments/Svm из корня проекта и пересоберите сервис.", path);
+    var svm = Svm.Load(path);
+    if (version != $"v{svm.Version}" || svm.Slope <= 0)
+        throw new InvalidDataException("Проверьте версию и калибровку модели SVM.");
+    return svm;
+}
+
 var schema = Data.Schema(Path.Combine(AppContext.BaseDirectory, "dictionary.md"));
 var profiles = Examples.Create();
 var data = Path.GetFullPath(Path.Combine(app.Environment.ContentRootPath, "../../data"));
@@ -19,7 +37,7 @@ if (names.Count > 0 && File.Exists(trainPath))
 
 app.UseDefaultFiles();
 app.UseStaticFiles();
-app.MapGet("/api/schema", () => Results.Ok(new { features = schema, threshold = model.Threshold }));
+app.MapGet("/api/schema", () => Results.Ok(new { features = schema, threshold = model.Threshold, version }));
 app.MapGet("/api/profiles", () => profiles.Select((p, index) => new { index, p.Title }));
 app.MapGet("/api/profiles/{index:int}", (int index) =>
     index >= 0 && index < profiles.Count ? Results.Ok(profiles[index]) : Results.NotFound());
@@ -32,6 +50,7 @@ app.MapPost("/api/predict", (JsonElement body) =>
         job_at_risk = prediction.Class,
         probability = prediction.Probability,
         threshold = model.Threshold,
+        version,
         imputed = Data.Names.Where((_, i) => x[i] == null),
         note = "Вероятность класса 1 для профессии. Использовать для решений об увольнении нельзя."
     });

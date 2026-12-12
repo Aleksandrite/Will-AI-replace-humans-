@@ -83,7 +83,10 @@ async function calculate(scroll) {
 async function init() {
   const [schema, profiles] = await Promise.all([get("/api/schema"), get("/api/profiles")]);
   specs = schema.features;
-  $("cut").textContent = "Белая отметка обозначает порог класса 1 ("+percent(schema.threshold)+").";
+  const version = schema.version || "v1";
+  const name = version === "v1" ? "Логистическая регрессия" : "Метод опорных векторов";
+  $("modelName").textContent = name + " (" + version + ")";
+  $("cut").textContent = "Модель " + version + ". Белая отметка обозначает порог класса 1 ("+percent(schema.threshold)+").";
   $("threshold").setAttribute("transform","rotate("+(180*schema.threshold-90)+" 160 153)");
   const sample = document.createElement("optgroup"), real = document.createElement("optgroup");
   sample.label="Условные примеры"; real.label="Профессии из train.csv";

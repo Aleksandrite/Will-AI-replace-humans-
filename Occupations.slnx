@@ -1,4 +1,7 @@
 <Solution>
+  <Folder Name="/experiments/">
+    <Project Path="experiments/Svm/Svm.csproj" />
+  </Folder>
   <Folder Name="/src/">
     <Project Path="src/Risk.Cli/Risk.Cli.csproj" />
     <Project Path="src/Risk.Core/Risk.Core.csproj" />

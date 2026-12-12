@@ -5,7 +5,14 @@ namespace Risk.Core;
 
 public record Prediction(int Class, double Probability);
 
+public interface IClassifier
+{
+    double Threshold { get; }
+    Prediction Predict(double?[] raw);
+}
+
 public record Model(Transform Transform, double[] Coefficients, Boost[] Forests, double TreeWeight, double Threshold)
+    : IClassifier
 {
     internal static double Sigmoid(double z) => 1.0 / (1.0 + Math.Exp(-Math.Clamp(z, -40, 40)));
 

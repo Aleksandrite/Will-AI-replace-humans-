@@ -11,3 +11,4 @@ data/*.csv
 kaggle.json
 access_token
 Analysis.run.ipynb
+artifacts/svm_v*.json.gz
