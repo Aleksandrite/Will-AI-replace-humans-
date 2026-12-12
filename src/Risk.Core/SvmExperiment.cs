@@ -1,17 +1,23 @@
 namespace Risk.Core;
 
-public record SvmRun(int Seed, double V2, double V3);
-public record SvmComparison(SvmRun[] Scores, Svm Second, Svm Third);
+public record SvmRun(int Seed, double Previous, double Candidate);
+public record SvmComparison(SvmRun[] Scores, Svm Previous, Svm Candidate);
 
 public static class SvmExperiment
 {
     // Одинаковые блоки для двух вариантов, test не участвует в обучении и калибровке.
-    public static SvmComparison Compare(Row[] train, Feature[] schema)
+    public static SvmComparison Compare(Row[] train, Feature[] schema, int candidateVersion = 3)
     {
+        var (firstSeed, repeats) = candidateVersion switch
+        {
+            3 => (5200, 12),
+            4 => (6400, 20),
+            _ => throw new ArgumentOutOfRangeException(nameof(candidateVersion))
+        };
+        int previousVersion = candidateVersion - 1;
         var scores = new List<SvmRun>();
         var decisions = new[] { new double[train.Length], new double[train.Length] };
-        const int repeats = 12;
-        foreach (int seed in Enumerable.Range(5200, repeats))
+        foreach (int seed in Enumerable.Range(firstSeed, repeats))
         {
             var folds = Experiment.Split(train, seed);
             var trials = new[] { new Trial[train.Length], new Trial[train.Length] };
@@ -21,7 +27,7 @@ public static class SvmExperiment
                 var transform = Transform.Fit(fitting, true);
                 for (int v = 0; v <= 1; v++)
                 {
-                    var model = Svm.Fit(fitting, transform, schema, v + 2);
+                    var model = Svm.Fit(fitting, transform, schema, previousVersion + v);
                     for (int i = 0; i < train.Length; i++)
                     {
                         if (folds[i] != f) continue;
@@ -37,24 +43,30 @@ public static class SvmExperiment
         }
         var full = Transform.Fit(train, true);
         var labels = train.Select(r => r.Y).ToArray();
-        Svm Finish(int v) => Svm.Fit(train, full, schema, v).Calibrate(decisions[v - 2], labels);
-        return new SvmComparison(scores.ToArray(), Finish(2), Finish(3));
+        Svm Finish(int v) => Svm.Fit(train, full, schema, v).Calibrate(decisions[v - previousVersion], labels);
+        return new SvmComparison(scores.ToArray(), Finish(previousVersion), Finish(candidateVersion));
     }
 
     public static void Export(SvmComparison comparison, Row[] test)
     {
         Directory.CreateDirectory("artifacts");
-        File.WriteAllLines("validation_svm.csv", comparison.Scores
-            .Select(r => FormattableString.Invariant($"{r.Seed},{r.V2:F8},{r.V3:F8}"))
-            .Prepend("seed,v2_macro_f1,v3_macro_f1"));
-        foreach (var model in new[] { comparison.Second, comparison.Third })
-        {
-            string path = $"artifacts/svm_v{model.Version}.json.gz";
-            model.Save(path);
-            var loaded = Svm.Load(path);
-            if (!test.All(r => loaded.Predict(r.X) == model.Predict(r.X)))
-                throw new InvalidDataException("Прогноз после загрузки модели изменился.");
-            Data.WriteSubmission(test, loaded, $"submission_v{model.Version}.csv");
-        }
+        int current = comparison.Candidate.Version;
+        string report = current == 3 ? "validation_svm.csv" : $"validation_v{current}.csv";
+        File.WriteAllLines(report, comparison.Scores
+            .Select(r => FormattableString.Invariant($"{r.Seed},{r.Previous:F8},{r.Candidate:F8}"))
+            .Prepend($"seed,v{current - 1}_macro_f1,v{current}_macro_f1"));
+        // Оставляем калибровку v3 на первоначальных 12 разбиениях.
+        if (current == 3) SaveAndCheck(comparison.Previous, test);
+        SaveAndCheck(comparison.Candidate, test);
+    }
+
+    private static void SaveAndCheck(Svm model, Row[] test)
+    {
+        string path = $"artifacts/svm_v{model.Version}.json.gz";
+        model.Save(path);
+        var loaded = Svm.Load(path);
+        if (!test.All(r => loaded.Predict(r.X) == model.Predict(r.X)))
+            throw new InvalidDataException("Прогноз после загрузки модели изменился.");
+        Data.WriteSubmission(test, loaded, $"submission_v{model.Version}.csv");
     }
 }

@@ -8,8 +8,8 @@ var version = app.Configuration["model"] ?? "v1";
 IClassifier model = version switch
 {
     "v1" => Model.Load(Path.Combine(AppContext.BaseDirectory, "model.json.gz")),
-    "v2" or "v3" => LoadSvm(version),
-    _ => throw new ArgumentException("Для --model укажите v1, v2 или v3.")
+    "v2" or "v3" or "v4" => LoadSvm(version),
+    _ => throw new ArgumentException("Для --model укажите v1, v2, v3 или v4.")
 };
 
 static Svm LoadSvm(string version)

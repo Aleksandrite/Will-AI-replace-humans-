@@ -74,7 +74,7 @@ if (File.Exists("data/train.csv"))
         string output = Path.Combine(temp.FullName, "output.csv");
         Data.WriteSubmission(test.Reverse().ToArray(), model, output);
         Check(lines.SequenceEqual(File.ReadLines(output)), "Порядок test не влияет на результат");
-        foreach (int version in new[] { 2, 3 })
+        foreach (int version in new[] { 2, 3, 4 })
         {
             string pathSvm = $"artifacts/svm_v{version}.json.gz";
             if (!File.Exists(pathSvm)) continue;

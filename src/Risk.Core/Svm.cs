@@ -3,7 +3,7 @@ using System.Text.Json;
 
 namespace Risk.Core;
 
-/// <summary>SVM с квадратичным штрафом, без свободного члена. Обе версии используют C = 0,5.</summary>
+/// <summary>SVM с квадратичным штрафом, без свободного члена. Для всех версий C = 0,5.</summary>
 public record Svm(Transform Transform, int Version, double[][] Centers, double[] Weights,
     int[] Ratings, int[] Skills, double Slope, double Intercept) : IClassifier
 {
@@ -44,9 +44,19 @@ public record Svm(Transform Transform, int Version, double[][] Centers, double[]
         }
         // Ядро v2 и формула нормировки оставлены для воспроизводимости.
         if (Version == 2) return Math.Exp(-.3 * sum / a.Length);
-        return .50 * Math.Exp(-.32 * sum / a.Length)
-             + .25 * Math.Exp(-.50 * Distance(a, b, Skills))
-             + .25 * Math.Exp(-.60 * Distance(a, b, Ratings));
+        double full = Math.Exp(-.32 * sum / a.Length);
+        double skills = Distance(a, b, Skills);
+        double ratings = Math.Exp(-.60 * Distance(a, b, Ratings));
+        if (Version == 3)
+            return .50 * full + .25 * Math.Exp(-.50 * skills) + .25 * ratings;
+
+        // Ядро Лапласа учитывает средний модуль разности по 15 шкалам.
+        // В отличие от квадрата, модуль меньше выделяет крупные расхождения.
+        double absolute = 0;
+        foreach (int i in Skills) absolute += Math.Abs(a[i] - b[i]);
+        double laplace = Math.Exp(-.55 * absolute / Skills.Length);
+        return .75 * (.50 * full + .40 * Math.Exp(-.45 * skills) + .10 * ratings)
+             + .25 * laplace;
     }
 
     public double Decision(double?[] raw)
@@ -67,7 +77,7 @@ public record Svm(Transform Transform, int Version, double[][] Centers, double[]
 
     public static Svm Fit(Row[] rows, Transform transform, Feature[] schema, int version)
     {
-        if (version is not (2 or 3)) throw new ArgumentOutOfRangeException(nameof(version));
+        if (version is not (2 or 3 or 4)) throw new ArgumentOutOfRangeException(nameof(version));
         var selected = transform.Selected();
         var ratings = schema.Where(f => f.Unit == "баллы").Select(f => f.Name).ToHashSet();
         int[] Indices(IEnumerable<string> names) => Enumerable.Range(0, selected.Length)
