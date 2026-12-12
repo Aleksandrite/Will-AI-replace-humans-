@@ -67,6 +67,9 @@ public static class SvmExperiment
         var loaded = Svm.Load(path);
         if (!test.All(r => loaded.Predict(r.X) == model.Predict(r.X)))
             throw new InvalidDataException("Прогноз после загрузки модели изменился.");
-        Data.WriteSubmission(test, loaded, $"submission_v{model.Version}.csv");
+        string csv = $"submission_v{model.Version}.csv";
+        Data.WriteSubmission(test, loaded, csv);
+        // В итоговый файл попадает только выбранная для соревнования версия.
+        if (model.Version == 3) File.Copy(csv, "submission.csv", overwrite: true);
     }
 }

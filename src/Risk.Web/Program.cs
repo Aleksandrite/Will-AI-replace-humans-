@@ -4,7 +4,8 @@ using System.Text.Json;
 var builder = WebApplication.CreateBuilder(args);
 builder.WebHost.ConfigureKestrel(o => o.Limits.MaxRequestBodySize = 32 * 1024);
 var app = builder.Build();
-var version = app.Configuration["model"] ?? "v1";
+var version = app.Configuration["model"] ??
+    (File.Exists(Path.Combine(AppContext.BaseDirectory, "svm_v3.json.gz")) ? "v3" : "v1");
 IClassifier model = version switch
 {
     "v1" => Model.Load(Path.Combine(AppContext.BaseDirectory, "model.json.gz")),

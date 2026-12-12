@@ -4,6 +4,15 @@ using System.Globalization;
 CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
 Data.Prepare();
 var train = Data.Read("data/train.csv", true);
+if (args.Contains("--robustness"))
+{
+    var runs = Robustness.Compare(train, Data.Schema());
+    Robustness.Save(runs);
+    foreach (var group in runs.GroupBy(r => r.Split))
+        Console.WriteLine($"{group.Key}   v3 {group.Average(r => r.V3):F5}   v4 {group.Average(r => r.V4):F5}   " +
+            $"усреднение {group.Average(r => r.Subsample):F5}   голосование {group.Average(r => r.Vote):F5}");
+    return;
+}
 var test = Data.Read("data/test.csv", false);
 if (train.Select(r => r.Id).Intersect(test.Select(r => r.Id)).Any()) throw new InvalidDataException("Общие id");
 var schema = Data.Schema();

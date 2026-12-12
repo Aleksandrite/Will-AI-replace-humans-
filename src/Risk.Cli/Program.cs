@@ -19,6 +19,6 @@ if (args.Contains("--nested")) Console.WriteLine(Experiment.Nested(train).Overal
 var final = Experiment.Fit(train, best.First);
 Directory.CreateDirectory("artifacts");
 final.Save("artifacts/model.json.gz");
-Data.WriteSubmission(test, final);
-Console.WriteLine($"{best.Name}, {final.Transform.Columns.Length} признаков. Записано {test.Length} прогнозов.");
+Data.WriteSubmission(test, final, "submission_v1.csv");
+Console.WriteLine($"{best.Name}, {final.Transform.Columns.Length} признаков. В submission_v1.csv записано {test.Length} прогнозов.");
 Console.WriteLine("Класс 1: " + test.Count(r => final.Predict(r.X).Class == 1));

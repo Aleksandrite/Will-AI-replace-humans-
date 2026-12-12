@@ -45,6 +45,7 @@ var initial = model.Predict(schema.Select(f=>(double?)f.Min).ToArray());
 Check(initial.Probability is >= 0 and <= 1 && initial.Class == (initial.Probability >= model.Threshold ? 1 : 0),
     "Сохранённая модель и порог");
 var lines = File.ReadAllLines("submission.csv");
+Check(lines.SequenceEqual(File.ReadLines("submission_v3.csv")), "Финальный файл совпадает с v3");
 var pairs = lines.Skip(1).Select(line=>line.Split(',')).ToArray();
 Check(lines[0]=="id,job_at_risk" && pairs.Length==175 && pairs.All(p=>p.Length==2 && int.TryParse(p[0],out _) &&
       p[1] is "0" or "1") && pairs.Select(p=>p[0]).Distinct().Count()==175, "Формат submission.csv");
@@ -66,14 +67,25 @@ if (File.Exists("data/train.csv"))
     Check(train.Concat(test).All(r => model.Transform.Apply(r.X).All(double.IsFinite)), "Нет NaN после предобработки");
     Check(File.ReadLines("data/sample_submission.csv").Skip(1).Select(s=>s.Split(',')[0])
         .SequenceEqual(pairs.Select(p=>p[0])), "Порядок id шаблона");
-    var expected = pairs.ToDictionary(p=>int.Parse(p[0]), p=>int.Parse(p[1]));
-    Check(test.All(r=>model.Predict(r.X).Class == expected[r.Id]), "Классы совпадают с моделью для всех id");
+    foreach (var seed in Enumerable.Range(8100, 10))
+    {
+        var grouped = Robustness.GroupSplit(train, seed);
+        if (grouped.Distinct().Count() != Experiment.Folds ||
+            train.Zip(grouped).GroupBy(pair => Robustness.Profile(pair.First))
+                .Any(group => group.Select(p => p.Second).Distinct().Count() != 1))
+            throw new Exception($"Разбиение по профилям некорректно для seed {seed}");
+    }
+    Check(Robustness.GroupSplit(train, 8100).SequenceEqual(Robustness.GroupSplit(train, 8100)),
+        "Воспроизводимость групповой проверки и отсутствие пересечения групп");
+    var v1Lines = File.ReadAllLines("submission_v1.csv");
+    var expected = v1Lines.Skip(1).Select(line => line.Split(',')).ToDictionary(p=>int.Parse(p[0]), p=>int.Parse(p[1]));
+    Check(test.All(r=>model.Predict(r.X).Class == expected[r.Id]), "Классы v1 совпадают с моделью для всех id");
     var temp = Directory.CreateTempSubdirectory("risk-check-");
     try
     {
         string output = Path.Combine(temp.FullName, "output.csv");
         Data.WriteSubmission(test.Reverse().ToArray(), model, output);
-        Check(lines.SequenceEqual(File.ReadLines(output)), "Порядок test не влияет на результат");
+        Check(v1Lines.SequenceEqual(File.ReadLines(output)), "Порядок test не влияет на результат");
         foreach (int version in new[] { 2, 3, 4 })
         {
             string pathSvm = $"artifacts/svm_v{version}.json.gz";
