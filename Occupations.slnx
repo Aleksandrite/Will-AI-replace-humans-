@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Risk.Cli/Risk.Cli.csproj" />
+    <Project Path="src/Risk.Core/Risk.Core.csproj" />
+    <Project Path="src/Risk.Web/Risk.Web.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Risk.Checks/Risk.Checks.csproj" />
+  </Folder>
+</Solution>

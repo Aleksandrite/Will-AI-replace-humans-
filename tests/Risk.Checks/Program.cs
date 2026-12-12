@@ -1,0 +1,91 @@
+using Risk.Core;
+using System.Text.Json;
+
+int count = 0;
+void Check(bool ok, string description)
+{
+    if (!ok) throw new Exception($"Ошибка: {description}");
+    Console.WriteLine($"OK  {description}");
+    count++;
+}
+
+var schema = Data.Schema();
+bool Accept(string json)
+{
+    using var body = JsonDocument.Parse(json);
+    return Input.TryRead(body.RootElement, schema, out _, out _);
+}
+
+Check(schema.Length == 50 && schema[48].Max == 6 && schema[49].Max == 100, "Шкалы признаков");
+var fields = schema.ToDictionary(f => f.Name, f => (double?)f.Min);
+var minimal = JsonSerializer.Serialize(fields);
+Check(Accept(minimal), "Нижние границы допустимы");
+Check(Accept(JsonSerializer.Serialize(schema.ToDictionary(f=>f.Name, f=>f.Max))), "Верхние границы допустимы");
+Check(!Accept(minimal.Insert(1, "\"f01\":1,")) && !Accept(minimal.Insert(1, "\"id\":12,")), "Дубли и лишние ключи");
+Check(!Accept("[]") && !Accept("{}") && !Accept("{\"f48\":3}"), "Объект ровно с 50 полями");
+Check(!Accept(minimal.Replace("\"f01\":0", "\"f01\":\"0\"")), "Числа в строках запрещены");
+fields["f49"] = 2.5;
+Check(!Accept(JsonSerializer.Serialize(fields)), "Категория должна быть целой");
+fields["f49"] = 7;
+Check(!Accept(JsonSerializer.Serialize(fields)), "Неизвестный код");
+fields["f49"] = null;
+Check(Accept(JsonSerializer.Serialize(fields)), "Явный пропуск");
+fields["f48"] = 5.01;
+Check(!Accept(JsonSerializer.Serialize(fields)), "Выход за границу");
+foreach (var key in fields.Keys) fields[key] = null;
+Check(!Accept(JsonSerializer.Serialize(fields)), "Полностью пустой запрос");
+
+var metrics = Metrics.Of([new(1,1,0,.1), new(2,1,1,.5), new(3,1,0,.6), new(4,1,0,.2)]);
+Check(metrics.TN == 2 && metrics.FP == 1 && metrics.FN == 0 && metrics.TP == 1 &&
+      Math.Abs(metrics.Macro - (.8 + 2.0/3) / 2) < 1e-10, "Матрица ошибок и Macro-F1");
+Check(new Trial(1,1,0,.4,.4).Predicted == 1, "Включительная граница класса");
+
+var model = Model.Load("artifacts/model.json.gz");
+var initial = model.Predict(schema.Select(f=>(double?)f.Min).ToArray());
+Check(initial.Probability is >= 0 and <= 1 && initial.Class == (initial.Probability >= model.Threshold ? 1 : 0),
+    "Сохранённая модель и порог");
+var lines = File.ReadAllLines("submission.csv");
+var pairs = lines.Skip(1).Select(line=>line.Split(',')).ToArray();
+Check(lines[0]=="id,job_at_risk" && pairs.Length==175 && pairs.All(p=>p.Length==2 && int.TryParse(p[0],out _) &&
+      p[1] is "0" or "1") && pairs.Select(p=>p[0]).Distinct().Count()==175, "Формат submission.csv");
+
+Data.Prepare();
+if (File.Exists("data/train.csv"))
+{
+    var train = Data.Read("data/train.csv", true);
+    var test = Data.Read("data/test.csv", false);
+    Check(train.Length == 699 && test.Length == 175 && !train.Select(r=>r.Id).Intersect(test.Select(r=>r.Id)).Any(),
+        "Размеры и непересечение выборок");
+    var folds = Experiment.Split(train);
+    Check(folds.SequenceEqual(Experiment.Split(train)), "Воспроизводимость разбиения");
+    foreach (var label in new[] {0, 1})
+    {
+        var sizes = train.Zip(folds).Where(p=>p.First.Y == label).GroupBy(p=>p.Second).Select(g=>g.Count()).ToArray();
+        Check(sizes.Length == Experiment.Folds && sizes.Max()-sizes.Min() <= 1, $"Стратификация класса {label}");
+    }
+    Check(train.Concat(test).All(r => model.Transform.Apply(r.X).All(double.IsFinite)), "Нет NaN после предобработки");
+    Check(File.ReadLines("data/sample_submission.csv").Skip(1).Select(s=>s.Split(',')[0])
+        .SequenceEqual(pairs.Select(p=>p[0])), "Порядок id шаблона");
+    var expected = pairs.ToDictionary(p=>int.Parse(p[0]), p=>int.Parse(p[1]));
+    Check(test.All(r=>model.Predict(r.X).Class == expected[r.Id]), "Классы совпадают с моделью для всех id");
+    var temp = Directory.CreateTempSubdirectory("risk-check-");
+    try
+    {
+        string output = Path.Combine(temp.FullName, "output.csv");
+        Data.WriteSubmission(test.Reverse().ToArray(), model, output);
+        Check(lines.SequenceEqual(File.ReadLines(output)), "Порядок test не влияет на результат");
+        string wrong = Path.Combine(temp.FullName, "wrong.csv");
+        File.WriteAllText(wrong, "id,job_at_risk\n1,0\n1,0\n");
+        bool rejected = false;
+        try { Data.WriteSubmission(test, model, output, wrong); }
+        catch (InvalidDataException) { rejected = true; }
+        Check(rejected, "Повтор id в шаблоне вызывает ошибку");
+        string path = Path.Combine(temp.FullName, "model.json.gz");
+        model.Save(path);
+        var copy = Model.Load(path);
+        Check(test.All(r => copy.Predict(r.X) == model.Predict(r.X)), "Сериализация сохраняет вероятности");
+    }
+    finally { temp.Delete(true); }
+}
+else Console.WriteLine("Без CSV выполнены только автономные проверки.");
+Console.WriteLine($"Пройдено проверок: {count}");

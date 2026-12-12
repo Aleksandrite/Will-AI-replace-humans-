@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Практика ИИ · Оценка профессии</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+<header><div class="wrap bar">
+  <a class="brand" href="#top"><svg viewBox="0 0 36 36" width="36" height="36" aria-hidden="true">
+    <g fill="none" stroke="#146057" stroke-width="5.6" stroke-linecap="round">
+      <path d="M5 24V15M14 30V6M23 27V12"/><path stroke="#db5c31" d="M32 21V15"/>
+    </g></svg>Практика ИИ</a>
+  <nav><a href="#support">Поддержка сотрудников</a><a href="#method">О методе</a></nav>
+</div></header>
+<main id="top" class="wrap">
+  <h1>Где ИИ может ускорить работу?</h1>
+  <p class="lead">Выберите профессию или задайте её характеристики. Модель оценит, сможет ли ИИ существенно ускорить выполнение хотя бы половины задач с учётом их весов.</p>
+  <div class="layout">
+    <form id="form">
+      <div class="heading"><h2>Профиль профессии</h2><button id="clear" type="button" class="text">Очистить</button></div>
+      <label class="sr" for="profile">Выберите профессию</label>
+      <select id="profile"><option value="">Свой профиль</option></select>
+      <div id="origin"></div>
+      <div class="controls"><div><strong id="filled">0 из 50</strong><small>признаков заполнено</small></div>
+        <button type="submit" class="primary">Рассчитать <span aria-hidden="true">→</span></button>
+      </div>
+      <p role="alert" id="error" hidden></p>
+      <div id="fields"></div>
+      <p class="help">Оставьте поле пустым, если значение неизвестно. Для долей указывайте процент опрошенных. Баллы описывают требования профессии.</p>
+    </form>
+    <aside>
+      <section id="answer" aria-live="polite">
+        <div class="heading"><h2>Оценка модели</h2><strong id="badge" hidden></strong></div>
+        <div id="chart">
+          <svg viewBox="0 0 320 178" role="img" aria-label="Шкала вероятности класса 1">
+            <path d="M24 153 A136 136 0 0 1 296 153" class="track"/>
+            <path d="M24 153 A136 136 0 0 1 296 153" class="track progress" pathLength="100" stroke-dasharray="0 100"/>
+            <line id="threshold" x1="160" y1="0" x2="160" y2="35" stroke="white" stroke-width="3"/>
+            <text x="24" y="177">0%</text><text x="296" y="177">100%</text>
+          </svg>
+          <div class="center"><strong id="percent">…</strong><br>Вероятность класса 1</div>
+        </div>
+        <p id="interpretation">Загружаем профиль…</p>
+        <div id="cut"></div>
+        <p id="missing" hidden></p>
+      </section>
+      <div class="note"><b>Как читать результат</b><p>Процент показывает вероятность класса 1. Долю ускоренных задач и вероятность увольнения модель не рассчитывает. Использовать прогноз для увольнения нельзя.</p></div>
+    </aside>
+  </div>
+  <section id="support">
+    <h2>Как поддержать сотрудников</h2>
+    <ol>
+      <li><b>Практикум по работе с ИИ</b><p>На обезличенном примере подготовьте черновик с ИИ. Сверьте факты с источником и соберите список типичных ошибок.</p></li>
+      <li><b>Две недели с наставником</b><p>Выберите одну повторяемую задачу. Вместе сравните время и число исправлений с ИИ и без него. Оставьте финальную проверку человеку.</p></li>
+      <li><b>Обучение смежному навыку</b><p>Выделите два часа в неделю на анализ данных или контроль качества. Через месяц разберите с наставником самостоятельную работу.</p></li>
+    </ol>
+  </section>
+  <details id="method"><summary>Как устроена оценка</summary>
+    <p>Логистическая регрессия изучила 699 профессий. Признаки описывают условия труда, подготовку и навыки. Класс 1 соответствует оценке разметчиков, по которой языковые модели и приложения могут существенно ускорить выполнение как минимум 50% задач с учётом их весов. Для класса 0 доля ниже.</p>
+    <p>Порог вероятности подбирался по Macro-F1. При неполном вводе модель подставит медианы и наиболее частый код интересов. Чем больше пропусков, тем осторожнее следует трактовать результат. Пример из обучающей выборки не служит проверкой качества.</p>
+    <p>Источники данных: <a href="https://www.onetcenter.org/database.html">O*NET® 27.2, USDOL/ETA</a> (CC BY 4.0, адаптация организаторов) и <a href="https://openai.com/index/gpts-are-gpts/">GPTs are GPTs</a> (OpenAI, MIT).</p>
+  </details>
+</main>
+</body>
+</html>

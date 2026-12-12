@@ -1,0 +1,13 @@
+**/bin/
+**/obj/
+.vs/
+.idea/
+.ipynb_checkpoints/
+.venv/
+*.user
+*.zip
+data/*.csv
+.env
+kaggle.json
+access_token
+Analysis.run.ipynb
