@@ -39,8 +39,11 @@ public static class Data
     }
 
     // Читаем только известные имена, не распаковывая произвольные пути из архива.
-    public static void Prepare(string archive = "will-ai-replace-humans.zip")
+    public static void Prepare(string? archive = null)
     {
+        archive ??= File.Exists("will-ai-replace-humans.zip")
+            ? "will-ai-replace-humans.zip"
+            : "will-ai-replace-humans (1).zip";
         if (!File.Exists(archive)) return;
         Directory.CreateDirectory("data");
         using var zip = ZipFile.OpenRead(archive);

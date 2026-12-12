@@ -4,13 +4,12 @@ using System.Text.Json;
 var builder = WebApplication.CreateBuilder(args);
 builder.WebHost.ConfigureKestrel(o => o.Limits.MaxRequestBodySize = 32 * 1024);
 var app = builder.Build();
-var version = app.Configuration["model"] ??
-    (File.Exists(Path.Combine(AppContext.BaseDirectory, "svm_v3.json.gz")) ? "v3" : "v1");
+var version = app.Configuration["model"] ?? "v6";
 IClassifier model = version switch
 {
     "v1" => Model.Load(Path.Combine(AppContext.BaseDirectory, "model.json.gz")),
-    "v2" or "v3" or "v4" or "v5" or "v5r" => LoadSvm(version),
-    _ => throw new ArgumentException("Для --model укажите v1, v2, v3, v4, v5 или v5r.")
+    "v2" or "v3" or "v4" or "v5" or "v5r" or "v6" or "v6r" => LoadSvm(version),
+    _ => throw new ArgumentException("Для --model укажите v1, v2, v3, v4, v5, v5r, v6 или v6r.")
 };
 
 static Svm LoadSvm(string version)
@@ -18,7 +17,12 @@ static Svm LoadSvm(string version)
     var path = Path.Combine(AppContext.BaseDirectory, $"svm_{version}.json.gz");
     if (!File.Exists(path))
     {
-        var option = version is "v5" or "v5r" ? " -- --profile" : "";
+        var option = version switch
+        {
+            "v6" or "v6r" => " -- --context",
+            "v5" or "v5r" => " -- --profile",
+            _ => ""
+        };
         throw new FileNotFoundException($"Запустите dotnet run -c Release --project experiments/Svm{option} из корня проекта и пересоберите сервис.", path);
     }
     var svm = Svm.Load(path);

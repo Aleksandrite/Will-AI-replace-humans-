@@ -3,8 +3,16 @@ using System.Globalization;
 
 CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
 Data.Prepare();
-var train = Data.Read("data/train.csv", true);
 var test = Data.Read("data/test.csv", false);
+if (args.Contains("--predict"))
+{
+    var model = Svm.Load("artifacts/svm_v6.json.gz");
+    if (model.Name != "v6") throw new InvalidDataException("Проверьте версию модели.");
+    Data.WriteSubmission(test, model, "submission.csv");
+    Console.WriteLine($"В submission.csv записано {test.Length} прогнозов {model.Name}.");
+    return;
+}
+var train = Data.Read("data/train.csv", true);
 if (train.Select(r => r.Id).Intersect(test.Select(r => r.Id)).Any()) throw new InvalidDataException("Общие id.");
 var results = Experiment.Compare(train);
 foreach (var r in results)

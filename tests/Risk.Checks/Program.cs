@@ -44,8 +44,14 @@ var model = Model.Load("artifacts/model.json.gz");
 var initial = model.Predict(schema.Select(f=>(double?)f.Min).ToArray());
 Check(initial.Probability is >= 0 and <= 1 && initial.Class == (initial.Probability >= model.Threshold ? 1 : 0),
     "Сохранённая модель и порог");
+var final = Svm.Load("artifacts/svm_v6.json.gz");
+Check(final.Name == "v6" && final is { Version: 6, Slope: > 0, Threshold: > 0 and < 1 },
+    "Основная модель v6 доступна без данных конкурса");
+Check(final.WorkContext is { Length: 11 } && final.WorkContext.Distinct().Count() == 11 &&
+    final.WorkContext.All(j => schema.Single(f => f.Name == final.Transform.Selected()[j]).Unit == "%"),
+    "Ядро v6 использует 11 различных долей ответов");
 var lines = File.ReadAllLines("submission.csv");
-Check(lines.SequenceEqual(File.ReadLines("submission_v3.csv")), "Финальный файл совпадает с v3");
+Check(lines.SequenceEqual(File.ReadLines("submission_v6.csv")), "Финальный файл совпадает с v6");
 var pairs = lines.Skip(1).Select(line=>line.Split(',')).ToArray();
 Check(lines[0]=="id,job_at_risk" && pairs.Length==175 && pairs.All(p=>p.Length==2 && int.TryParse(p[0],out _) &&
       p[1] is "0" or "1") && pairs.Select(p=>p[0]).Distinct().Count()==175, "Формат submission.csv");
@@ -86,13 +92,13 @@ if (File.Exists("data/train.csv"))
         string output = Path.Combine(temp.FullName, "output.csv");
         Data.WriteSubmission(test.Reverse().ToArray(), model, output);
         Check(v1Lines.SequenceEqual(File.ReadLines(output)), "Порядок test не влияет на результат");
-        foreach (string version in new[] { "v2", "v3", "v4", "v5", "v5r" })
+        foreach (string version in new[] { "v2", "v3", "v4", "v5", "v5r", "v6", "v6r" })
         {
             string pathSvm = $"artifacts/svm_{version}.json.gz";
             if (!File.Exists(pathSvm)) continue;
             var svm = Svm.Load(pathSvm);
             Check(svm.Name == version && svm.Threshold is > 0 and < 1, $"Версия и порог SVM {version}");
-            if (version is "v5" or "v5r")
+            if (svm.Version >= 5)
             {
                 var profile = svm.Profile ?? throw new Exception("Пропущен относительный профиль.");
                 Check(profile.Abilities.Length == 9 && profile.Tasks.Length == 8 &&
@@ -106,6 +112,12 @@ if (File.Exists("data/train.csv"))
             Check(File.ReadLines(output).SequenceEqual(File.ReadLines($"submission_{version}.csv")),
                 $"Все id и прогнозы SVM {version} совпадают с CSV");
         }
+        var transform = Transform.Fit(train, true);
+        var refit = Svm.Fit(train, transform, schema, 6);
+        Check(test.All(r => Math.Abs(refit.Decision(r.X) - final.Decision(r.X)) < 1e-10),
+            "Повторное обучение v6 воспроизводит решающую функцию");
+        Check(test.All(r => final.Predict(r.X).Class == (final.Decision(r.X) >= 0 ? 1 : 0)),
+            "Калибровка v6 сохраняет классы");
         string wrong = Path.Combine(temp.FullName, "wrong.csv");
         File.WriteAllText(wrong, "id,job_at_risk\n1,0\n1,0\n");
         bool rejected = false;
