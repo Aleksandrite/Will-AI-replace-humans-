@@ -86,17 +86,25 @@ if (File.Exists("data/train.csv"))
         string output = Path.Combine(temp.FullName, "output.csv");
         Data.WriteSubmission(test.Reverse().ToArray(), model, output);
         Check(v1Lines.SequenceEqual(File.ReadLines(output)), "Порядок test не влияет на результат");
-        foreach (int version in new[] { 2, 3, 4 })
+        foreach (string version in new[] { "v2", "v3", "v4", "v5", "v5r" })
         {
-            string pathSvm = $"artifacts/svm_v{version}.json.gz";
+            string pathSvm = $"artifacts/svm_{version}.json.gz";
             if (!File.Exists(pathSvm)) continue;
             var svm = Svm.Load(pathSvm);
-            Check(svm.Version == version && svm.Threshold is > 0 and < 1, $"Версия и порог SVM v{version}");
+            Check(svm.Name == version && svm.Threshold is > 0 and < 1, $"Версия и порог SVM {version}");
+            if (version is "v5" or "v5r")
+            {
+                var profile = svm.Profile ?? throw new Exception("Пропущен относительный профиль.");
+                Check(profile.Abilities.Length == 9 && profile.Tasks.Length == 8 &&
+                    profile.Scales.All(s => double.IsFinite(s) && s > 0) &&
+                    svm.Centers.All(x => x.Length == svm.Transform.Columns.Length + 9 && x.All(double.IsFinite)),
+                    $"Масштабы и сохранённые векторы {version}");
+            }
             Check(test.Select(r => svm.Predict(r.X)).All(p => p.Probability is >= 0 and <= 1 &&
-                p.Class == (p.Probability >= svm.Threshold ? 1 : 0)), $"Согласованность вероятности и класса SVM v{version}");
+                p.Class == (p.Probability >= svm.Threshold ? 1 : 0)), $"Согласованность вероятности и класса SVM {version}");
             Data.WriteSubmission(test.Reverse().ToArray(), svm, output);
-            Check(File.ReadLines(output).SequenceEqual(File.ReadLines($"submission_v{version}.csv")),
-                $"Все id и прогнозы SVM v{version} совпадают с CSV");
+            Check(File.ReadLines(output).SequenceEqual(File.ReadLines($"submission_{version}.csv")),
+                $"Все id и прогнозы SVM {version} совпадают с CSV");
         }
         string wrong = Path.Combine(temp.FullName, "wrong.csv");
         File.WriteAllText(wrong, "id,job_at_risk\n1,0\n1,0\n");

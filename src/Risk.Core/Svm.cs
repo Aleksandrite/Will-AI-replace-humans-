@@ -1,12 +1,25 @@
 using System.IO.Compression;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace Risk.Core;
 
-/// <summary>SVM с квадратичным штрафом, без свободного члена. Для всех версий C = 0,5.</summary>
+/// <summary>SVM с квадратичным штрафом, без свободного члена. Для v2–v4 C = 0,5. Для v5 штраф хранится вместе с профилем.</summary>
 public record Svm(Transform Transform, int Version, double[][] Centers, double[] Weights,
     int[] Ratings, int[] Skills, double Slope, double Intercept) : IClassifier
 {
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public RelativeProfile? Profile { get; init; }
+
+    [JsonIgnore]
+    public string Name => (Version, Profile?.Cost) switch
+    {
+        (5, .25) => "v5r",
+        (5, 1) => "v5",
+        (2 or 3 or 4, null) => $"v{Version}",
+        _ => throw new InvalidDataException("Проверьте параметры версии SVM.")
+    };
+
     // Дополнительный вес у знаний, способностей, навыков и рабочей среды.
     private static readonly string[] SkillNames = [
         "f02", "f07", "f09", "f10", "f13", "f16", "f20", "f25",
@@ -37,15 +50,29 @@ public record Svm(Transform Transform, int Version, double[][] Centers, double[]
     private double Kernel(double[] a, double[] b)
     {
         double sum = 0;
-        for (int j = 0; j < a.Length; j++)
+        int width = a.Length - (Profile?.Abilities.Length ?? 0);
+        for (int j = 0; j < width; j++)
         {
             double diff = a[j] - b[j];
             sum += diff * diff;
         }
         // Ядро v2 и формула нормировки оставлены для воспроизводимости.
         if (Version == 2) return Math.Exp(-.3 * sum / a.Length);
-        double full = Math.Exp(-.32 * sum / a.Length);
+        double full = Math.Exp(-.32 * sum / width);
         double skills = Distance(a, b, Skills);
+        if (Profile is { } profile)
+        {
+            double relative = 0;
+            for (int j = width; j < a.Length; j++)
+            {
+                double d = a[j] - b[j];
+                relative += d * d;
+            }
+            relative /= profile.Abilities.Length;
+            return .35 * full + .15 * Math.Exp(-.50 * skills)
+                 + .35 * Math.Exp(-.95 * relative)
+                 + .15 * Math.Exp(-.55 * Distance(a, b, profile.Tasks));
+        }
         double ratings = Math.Exp(-.60 * Distance(a, b, Ratings));
         if (Version == 3)
             return .50 * full + .25 * Math.Exp(-.50 * skills) + .25 * ratings;
@@ -62,6 +89,7 @@ public record Svm(Transform Transform, int Version, double[][] Centers, double[]
     public double Decision(double?[] raw)
     {
         double[] x = Vector(Transform, raw);
+        if (Profile != null) x = Profile.Extend(x);
         double value = 0;
         for (int i = 0; i < Centers.Length; i++)
             value += Weights[i] * Kernel(x, Centers[i]);
@@ -75,17 +103,21 @@ public record Svm(Transform Transform, int Version, double[][] Centers, double[]
         return new(score >= Cut ? 1 : 0, Model.Sigmoid(Slope * score + Intercept));
     }
 
-    public static Svm Fit(Row[] rows, Transform transform, Feature[] schema, int version)
+    public static Svm Fit(Row[] rows, Transform transform, Feature[] schema, int version, double profileCost = 1.0)
     {
-        if (version is not (2 or 3 or 4)) throw new ArgumentOutOfRangeException(nameof(version));
+        if (version is not (2 or 3 or 4 or 5)) throw new ArgumentOutOfRangeException(nameof(version));
+        if (version == 5 && profileCost is not (1.0 or .25))
+            throw new ArgumentOutOfRangeException(nameof(profileCost));
         var selected = transform.Selected();
         var ratings = schema.Where(f => f.Unit == "баллы").Select(f => f.Name).ToHashSet();
         int[] Indices(IEnumerable<string> names) => Enumerable.Range(0, selected.Length)
             .Where(i => names.Contains(selected[i])).ToArray();
         int n = rows.Length;
         var centers = rows.Select(r => Vector(transform, r.X)).ToArray();
+        var profile = version == 5 ? RelativeProfile.Fit(transform, centers, profileCost) : null;
+        if (profile != null) centers = centers.Select(profile.Extend).ToArray();
         var weights = new double[n];
-        var model = new Svm(transform, version, centers, weights, Indices(ratings), Indices(SkillNames), 0, 0);
+        var model = new Svm(transform, version, centers, weights, Indices(ratings), Indices(SkillNames), 0, 0) { Profile = profile };
         if (model.Ratings.Length == 0 || model.Skills.Length == 0)
             throw new InvalidDataException("После отбора не осталось признаков нужной группы.");
         var kernel = new double[n][];
@@ -99,7 +131,7 @@ public record Svm(Transform Transform, int Version, double[][] Centers, double[]
         var scores = new double[n];
         var random = new Random(2026);
         var order = Enumerable.Range(0, n).ToArray();
-        const double cost = .5;
+        double cost = profile?.Cost ?? .5;
         for (int step = 0; step < 250; step++)
         {
             random.Shuffle(order);

@@ -9,17 +9,20 @@ var version = app.Configuration["model"] ??
 IClassifier model = version switch
 {
     "v1" => Model.Load(Path.Combine(AppContext.BaseDirectory, "model.json.gz")),
-    "v2" or "v3" or "v4" => LoadSvm(version),
-    _ => throw new ArgumentException("Для --model укажите v1, v2, v3 или v4.")
+    "v2" or "v3" or "v4" or "v5" or "v5r" => LoadSvm(version),
+    _ => throw new ArgumentException("Для --model укажите v1, v2, v3, v4, v5 или v5r.")
 };
 
 static Svm LoadSvm(string version)
 {
     var path = Path.Combine(AppContext.BaseDirectory, $"svm_{version}.json.gz");
     if (!File.Exists(path))
-        throw new FileNotFoundException("Запустите dotnet run -c Release --project experiments/Svm из корня проекта и пересоберите сервис.", path);
+    {
+        var option = version is "v5" or "v5r" ? " -- --profile" : "";
+        throw new FileNotFoundException($"Запустите dotnet run -c Release --project experiments/Svm{option} из корня проекта и пересоберите сервис.", path);
+    }
     var svm = Svm.Load(path);
-    if (version != $"v{svm.Version}" || svm.Slope <= 0)
+    if (version != svm.Name || svm.Slope <= 0)
         throw new InvalidDataException("Проверьте версию и калибровку модели SVM.");
     return svm;
 }

@@ -16,6 +16,20 @@ if (args.Contains("--robustness"))
 var test = Data.Read("data/test.csv", false);
 if (train.Select(r => r.Id).Intersect(test.Select(r => r.Id)).Any()) throw new InvalidDataException("Общие id");
 var schema = Data.Schema();
+if (args.Contains("--profile"))
+{
+    var study = ProfileExperiment.Compare(train, schema);
+    foreach (var g in study.Scores.GroupBy(s => s.Split))
+    {
+        Console.WriteLine($"{g.Key}   v3 {g.Average(s => s.V3):F6}   v5 {g.Average(s => s.V5):F6}   v5r {g.Average(s => s.V5R):F6}");
+        Console.WriteLine($"Побед над v3   v5 {g.Count(s => s.V5 > s.V3)}   v5r {g.Count(s => s.V5R > s.V3)} из {g.Count()}");
+    }
+    ProfileExperiment.Export(study, test);
+    var stability = ProfileExperiment.Stability(study, train, test, schema);
+    File.WriteAllLines("stability_v5.csv", stability);
+    foreach (string line in stability) Console.WriteLine(line);
+    return;
+}
 foreach (var version in new[] { 3, 4 })
 {
     var comparison = SvmExperiment.Compare(train, schema, version);
