@@ -45,7 +45,13 @@ var initial = model.Predict(schema.Select(f=>(double?)f.Min).ToArray());
 Check(initial.Probability is >= 0 and <= 1 && initial.Class == (initial.Probability >= model.Threshold ? 1 : 0),
     "Сохранённая модель и порог");
 var lines = File.ReadAllLines("submission.csv");
-Check(lines.SequenceEqual(File.ReadLines("submission_v3.csv")), "Финальный файл совпадает с v3");
+var primary = Svm.Load($"artifacts/svm_{Svm.PrimaryName}.json.gz");
+var defaultPrediction = primary.Predict(schema.Select(f => (double?)f.Min).ToArray());
+Check(primary.Name == Svm.PrimaryName && primary.Name == "v5r" && primary.Profile?.Cost == .25 &&
+      defaultPrediction.Probability is >= 0 and <= 1 &&
+      defaultPrediction.Class == (defaultPrediction.Probability >= primary.Threshold ? 1 : 0),
+      "Основная модель v5r загружается без исходных CSV");
+Check(lines.SequenceEqual(File.ReadLines("submission_v5r.csv")), "Финальный файл совпадает с v5r");
 var pairs = lines.Skip(1).Select(line=>line.Split(',')).ToArray();
 Check(lines[0]=="id,job_at_risk" && pairs.Length==175 && pairs.All(p=>p.Length==2 && int.TryParse(p[0],out _) &&
       p[1] is "0" or "1") && pairs.Select(p=>p[0]).Distinct().Count()==175, "Формат submission.csv");

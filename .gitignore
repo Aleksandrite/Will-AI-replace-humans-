@@ -12,3 +12,4 @@ kaggle.json
 access_token
 Analysis.run.ipynb
 artifacts/svm_v*.json.gz
+!artifacts/svm_v5r.json.gz

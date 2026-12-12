@@ -65,7 +65,9 @@ public static class ProfileExperiment
             var restored = Svm.Load(path);
             if (!test.All(r => model.Predict(r.X) == restored.Predict(r.X)))
                 throw new InvalidDataException("После загрузки SVM изменился прогноз.");
-            Data.WriteSubmission(test, restored, $"submission_{name}.csv");
+            string csv = $"submission_{name}.csv";
+            Data.WriteSubmission(test, restored, csv);
+            if (restored.Name == Svm.PrimaryName) File.Copy(csv, "submission.csv", overwrite: true);
         }
     }
 

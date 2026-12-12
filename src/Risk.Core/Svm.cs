@@ -8,6 +8,8 @@ namespace Risk.Core;
 public record Svm(Transform Transform, int Version, double[][] Centers, double[] Weights,
     int[] Ratings, int[] Skills, double Slope, double Intercept) : IClassifier
 {
+    public const string PrimaryName = "v5r";
+
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public RelativeProfile? Profile { get; init; }
 
