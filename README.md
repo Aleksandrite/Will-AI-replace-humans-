@@ -183,4 +183,3 @@ curl -sS -H "Content-Type: application/json" --data-binary @docs/example.json ht
 - [Risk.Core](src/Risk.Core) содержит чтение таблиц, предобработку, модели, метрики, валидацию и проверку входа.
 - [Risk.Cli](src/Risk.Cli) обучает v1. [Svm](experiments/Svm) обучает версии SVM и формирует CSV. [Risk.Web](src/Risk.Web) обслуживает API и веб-форму. [Risk.Checks](tests/Risk.Checks) выполняет проверки.
 - Характеристики профессий происходят из O*NET® 27.2, USDOL/ETA, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Организаторы адаптировали данные, перевели названия и подготовили выборки. В проекте добавлены производные признаки.
-- Разметка основана на работе [GPTs are GPTs](https://openai.com/index/gpts-are-gpts/), Copyright (c) 2024 OpenAI. [Полный текст лицензии MIT и атрибуция](data/README.md).
